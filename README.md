@@ -36,11 +36,20 @@ dependencies:
     git:
       url: https://github.com/Hamza-Ayed/siro-nav-flutter.git
       path: packages/siro_nav
+      ref: 0.2.1
 ```
 
 Then execute:
 ```bash
 flutter pub get
+```
+
+**Android:** set `compileSdk = 37` in `android/app/build.gradle.kts`. `siro_nav` uses `permission_handler` 13, which compiles against Android API 37; with a lower value the build stops at `checkDebugAarMetadata`.
+
+```kotlin
+android {
+    compileSdk = 37
+}
 ```
 
 ---
