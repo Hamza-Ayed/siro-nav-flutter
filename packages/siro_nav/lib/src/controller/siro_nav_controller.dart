@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:siro_nav_core/siro_nav_core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:siro_nav/src/core/siro_nav_core.dart';
 import '../billing/nav_trip_meter.dart';
 import 'nav_trip_summary.dart';
 import '../diagnostics/nav_diagnostics.dart';
@@ -38,6 +40,11 @@ class SiroNavController {
   Completer<NavPoint>? _firstFix;
 
   NavPoint? _destination;
+
+  /// Stops not reached yet, in order. Rerouting goes through these, so a wrong
+  /// turn no longer skips the remaining stops (before 2026-12-04 it did).
+  List<NavPoint> _pendingWaypoints = const [];
+  static const double _waypointReachedMeters = 60;
   bool _backgroundGps = false;
   NavTripMeter? _meter;
 
@@ -106,8 +113,13 @@ class SiroNavController {
   }
 
   /// Creates a controller with the bundled Arabic voice prompts.
-  static Future<SiroNavController> create({required NavConfig config}) async {
-    final catalog = await NavVoiceCatalog.loadFromAsset();
+  /// Supports [voiceGender] override; defaults to [config.voiceGender].
+  static Future<SiroNavController> create({
+    required NavConfig config,
+    NavVoiceGender? voiceGender,
+  }) async {
+    final gender = voiceGender ?? config.voiceGender;
+    final catalog = await NavVoiceCatalog.loadFromAsset(gender: gender);
     return SiroNavController(
       config: config,
       voiceEngine: NavVoiceEngine(catalog: catalog),
@@ -120,6 +132,20 @@ class SiroNavController {
   }
 
   NavVoiceEngine? get voiceEngine => _voiceEngine;
+
+  /// Current voice gender of the navigation engine.
+  NavVoiceGender get voiceGender =>
+      _voiceEngine?.catalog.gender ?? config.voiceGender;
+
+  /// Switches the navigation voice gender dynamically at runtime (male <-> female).
+  Future<void> setVoiceGender(NavVoiceGender gender) async {
+    final newCatalog = await NavVoiceCatalog.loadFromAsset(gender: gender);
+    if (_voiceEngine == null) {
+      _voiceEngine = NavVoiceEngine(catalog: newCatalog);
+    } else {
+      _voiceEngine!.setCatalog(newCatalog);
+    }
+  }
 
   bool get isVoiceMuted => _voiceEngine?.isMuted ?? false;
 
@@ -140,6 +166,17 @@ class SiroNavController {
   NavRoute? get activeRoute => route.value;
 
   NavigationEngine get engine => _engine;
+
+  static void _setWakelock(bool enable) {
+    try {
+      if (WidgetsBinding.instance == null) return;
+      if (enable) {
+        unawaited(WakelockPlus.enable().catchError((_) {}));
+      } else {
+        unawaited(WakelockPlus.disable().catchError((_) {}));
+      }
+    } catch (_) {}
+  }
 
   void _bindEngineEvents() {
     _eventsSubscription = _engine.events.listen((event) {
@@ -195,6 +232,7 @@ class SiroNavController {
     this.phase.value = phase;
     activeError.value = null;
     _destination = destination;
+    _pendingWaypoints = List<NavPoint>.of(waypoints);
     _meter = fare == null ? null : NavTripMeter(fare);
 
     if (simulate && origin == null) {
@@ -244,6 +282,7 @@ class SiroNavController {
 
       route.value = fetched;
       isNavigating.value = true;
+      _setWakelock(true);
       _tripStartedAt = DateTime.now();
       _arrived = false;
       // Show the meter at zero from the start, not only after the first fix.
@@ -317,6 +356,10 @@ class SiroNavController {
         'acc=${point.accuracy.round()} speed=${point.speedKmh.toStringAsFixed(1)} '
         'heading=${point.heading.round()} status=${_engine.status.name}');
     _engine.updateLocation(point);
+    if (_pendingWaypoints.isNotEmpty &&
+        _pendingWaypoints.first.distanceTo(point) <= _waypointReachedMeters) {
+      _pendingWaypoints = _pendingWaypoints.sublist(1);
+    }
     lastGpsFix.value = point;
     vehiclePosition.value = _engine.displayPoint ?? point;
     final meter = _meter;
@@ -372,6 +415,10 @@ class SiroNavController {
       final newRoute = await _routingClient.getRoute(
         origin: deviationPoint,
         destination: destination,
+        waypoints: _pendingWaypoints,
+        // الاتجاه موثوق فقط والمركبة تتحرك
+        headingDegrees: deviationPoint.speedKmh >= 5 ? deviationPoint.heading : null,
+        speedKmh: deviationPoint.speedKmh >= 5 ? deviationPoint.speedKmh : null,
       );
       route.value = newRoute;
       _simulator?.switchRoute(newRoute);
@@ -400,7 +447,9 @@ class SiroNavController {
 
     // Reset the UI state first, so no notifier is written after dispose.
     isNavigating.value = false;
+    _setWakelock(false);
     route.value = null;
+    _pendingWaypoints = const [];
     currentInstruction.value = null;
     currentProgress.value = null;
     upcomingCamera.value = null;

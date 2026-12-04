@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:siro_map/siro_map.dart';
-import 'package:siro_nav_core/siro_nav_core.dart';
+import 'package:siro_nav/src/core/siro_nav_core.dart';
 import '../billing/nav_trip_meter.dart';
 import '../controller/siro_nav_controller.dart';
 import '../diagnostics/nav_diagnostics.dart';
@@ -33,7 +33,8 @@ class SiroNavView extends StatefulWidget {
   /// Map style URL. Defaults to the Siro Limestone day style.
   final String styleUrl;
 
-  /// Vehicle marker size relative to the icon (1.0 is the standard size).
+  /// Vehicle marker size relative to the icon. Defaults to a small marker
+  /// (0.8); raise it for a larger one.
   final double vehicleScale;
 
   /// Zoom when slow or stopped. The chase camera zooms out as speed rises and
@@ -64,7 +65,7 @@ class SiroNavView extends StatefulWidget {
     required this.controller,
     this.onExit,
     this.styleUrl = kSiroNavDefaultStyleUrl,
-    this.vehicleScale = 1.0,
+    this.vehicleScale = 0.8,
     this.cameraZoom = 17.8,
     this.cameraTilt = 55.0,
     this.showVoiceToggle = true,
@@ -234,15 +235,17 @@ class _SiroNavViewState extends State<SiroNavView> {
           0;
       final double zoom;
       final double lookAhead;
+      // Speed bands scale with the vehicle: a bicycle rarely reaches 20 km/h.
+      final bands = widget.controller.config.vehicleType.speedScale;
       if (toManeuver > 0 && toManeuver < 100) {
         zoom = widget.cameraZoom + 0.2;
         lookAhead = 30;
-      } else if (speed > 70) {
-        final f = ((speed - 70) / 50).clamp(0.0, 1.0);
+      } else if (speed > 70 * bands) {
+        final f = ((speed - 70 * bands) / (50 * bands)).clamp(0.0, 1.0);
         zoom = widget.cameraZoom - 1.3 - 0.7 * f;
         lookAhead = 70 + 30 * f;
-      } else if (speed > 20) {
-        final f = ((speed - 20) / 50).clamp(0.0, 1.0);
+      } else if (speed > 20 * bands) {
+        final f = ((speed - 20 * bands) / (50 * bands)).clamp(0.0, 1.0);
         zoom = widget.cameraZoom - 0.2 - 0.8 * f;
         lookAhead = 40 + 25 * f;
       } else {
@@ -342,7 +345,8 @@ class _SiroNavViewState extends State<SiroNavView> {
     if (map == null) return;
 
     // The style reload clears images, so the vehicle icon is added every time.
-    final icon = await NavVehicleIcon.render();
+    final icon = await NavVehicleIcon.render(
+        type: widget.controller.config.vehicleType);
     await map.addImage(_vehicleImageId, icon);
     await NavStyleIcons.addAll(map);
     _styleReady = true;
@@ -396,6 +400,10 @@ class _SiroNavViewState extends State<SiroNavView> {
       timeSeconds: instruction.timeSeconds,
       priority: instruction.priority,
       ttlSeconds: instruction.ttlSeconds,
+      envNext: instruction.envNext,
+      envVariant: instruction.envVariant,
+      lanes: instruction.lanes,
+      laneHint: instruction.laneHint,
     );
   }
 
@@ -467,7 +475,11 @@ class _SiroNavViewState extends State<SiroNavView> {
             myLocationEnabled: false,
             zoomControlsEnabled: false,
             compassEnabled: false,
-            onMapCreated: (mapCtrl) => _map = mapCtrl,
+            onMapCreated: (mapCtrl) {
+              _map = mapCtrl;
+              // The route line grows with the road from z17, like the Siro Maps app.
+              mapCtrl.scalePolylinesWithZoom = true;
+            },
             onStyleLoaded: _onStyleLoaded,
             onCameraMove: _onCameraMoved,
             onCameraMoveStarted: _onCameraMoveStarted,

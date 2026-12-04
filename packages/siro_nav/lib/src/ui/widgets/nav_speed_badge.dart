@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:siro_nav_core/siro_nav_core.dart';
+import 'package:siro_nav/src/core/siro_nav_core.dart';
 
 /// Speedometer HUD with speed limit circle and radar camera proximity alert.
 class NavSpeedBadge extends StatelessWidget {

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:siro_nav_core/siro_nav_core.dart';
+import 'package:siro_nav/src/core/siro_nav_core.dart';
 
 /// Bottom trip bar showing remaining ETA, remaining distance, arrival time, and stop button.
 class NavBottomBar extends StatelessWidget {

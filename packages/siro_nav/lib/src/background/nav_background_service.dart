@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:siro_nav_core/siro_nav_core.dart';
+import 'package:siro_nav/src/core/siro_nav_core.dart';
 
 /// Manages high-precision location updates with background execution resilience.
 /// Protects the navigation session from aggressive OEM battery savers on Android and iOS.

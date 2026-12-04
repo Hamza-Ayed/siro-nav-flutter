@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:maplibre_gl/maplibre_gl.dart' as mgl;
+import 'package:siro_gl/siro_gl.dart' as mgl;
 import 'siro_map_controller.dart';
 import 'offline_service.dart';
 import 'telemetry_service.dart';
@@ -293,7 +293,7 @@ class _SiroMapState extends State<SiroMap> {
     };
   }
 
-  Future<void> _onMapCreated(mgl.MapLibreMapController rawCtrl) async {
+  Future<void> _onMapCreated(mgl.SiroMapController rawCtrl) async {
     print("🗺️ [SiroMapWidget] _onMapCreated: Native MapLibre controller attached.");
     rawCtrl.onSymbolTapped.add(_onSymbolTapped);
     rawCtrl.onLineTapped.add(_onLineTapped);
@@ -360,7 +360,7 @@ class _SiroMapState extends State<SiroMap> {
 
     final bool canEnableLocation = _isNativeStyleLoaded && widget.myLocationEnabled;
 
-    return mgl.MapLibreMap(
+    return mgl.SiroMap(
       styleString: _styleString!,
       initialCameraPosition: widget.initialCameraPosition.toMapLibre(),
       onMapCreated: _onMapCreated,

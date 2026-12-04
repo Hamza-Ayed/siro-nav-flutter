@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:audioplayers/audioplayers.dart';
-import 'package:siro_nav_core/siro_nav_core.dart';
+import 'package:siro_nav/src/core/siro_nav_core.dart';
 import 'nav_voice_catalog.dart';
 
 /// Interface for audio output playback (allows swapping mock, asset-player, or platform audio).
@@ -121,11 +121,15 @@ class VoiceQueueItem {
   final DateTime createdAt;
   final int ttlSeconds;
 
+  /// Clips played right after [assetPath] as one uninterrupted announcement.
+  final List<String> followUpAssets;
+
   VoiceQueueItem({
     required this.promptId,
     required this.assetPath,
     required this.priority,
     required this.ttlSeconds,
+    this.followUpAssets = const [],
   }) : createdAt = DateTime.now();
 
   bool get isExpired =>
@@ -136,8 +140,14 @@ class VoiceQueueItem {
 /// Orchestrates priority queueing, message TTL expiration, instruction quantization,
 /// and instant offline asset resolution.
 class NavVoiceEngine {
-  final NavVoiceCatalog catalog;
+  NavVoiceCatalog _catalog;
   final NavAudioOutput audioOutput;
+
+  NavVoiceCatalog get catalog => _catalog;
+
+  void setCatalog(NavVoiceCatalog newCatalog) {
+    _catalog = newCatalog;
+  }
 
   bool _isMuted = false;
   bool _isPlaying = false;
@@ -148,9 +158,10 @@ class NavVoiceEngine {
   bool get isPlaying => _isPlaying;
 
   NavVoiceEngine({
-    required this.catalog,
+    required NavVoiceCatalog catalog,
     NavAudioOutput? audioOutput,
-  }) : audioOutput = audioOutput ?? DeviceAudioOutput();
+  })  : _catalog = catalog,
+        audioOutput = audioOutput ?? DeviceAudioOutput();
 
   void toggleMute() {
     _isMuted = !_isMuted;
@@ -176,7 +187,7 @@ class NavVoiceEngine {
       if (maneuverType == 2 || maneuverType == 3) return 'after_50m_turn_right';
       if (maneuverType == -2 || maneuverType == -3)
         return 'after_50m_turn_left';
-      if (maneuverType == -6 || maneuverType == 6)
+      if (maneuverType == 6)
         return 'after_50m_roundabout';
       return null;
     }
@@ -207,13 +218,30 @@ class NavVoiceEngine {
       return null;
     }
 
+    if (distanceMeters <= 275.0) {
+      if (maneuverType == 2 || maneuverType == 3)
+        return 'after_250m_turn_right';
+      if (maneuverType == -2 || maneuverType == -3)
+        return 'after_250m_turn_left';
+      return null;
+    }
+
     if (distanceMeters <= 350.0) {
       if (maneuverType == 2 || maneuverType == 3)
         return 'after_300m_turn_right';
       if (maneuverType == -2 || maneuverType == -3)
         return 'after_300m_turn_left';
-      if (maneuverType == -6 || maneuverType == 6)
+      if (maneuverType == 6)
         return 'after_300m_roundabout';
+      return null;
+    }
+
+    if (distanceMeters <= 450.0) {
+      if (maneuverType == 2 || maneuverType == 3)
+        return 'after_400m_turn_right';
+      if (maneuverType == -2 || maneuverType == -3)
+        return 'after_400m_turn_left';
+      if (maneuverType == 6) return 'after_400m_roundabout';
       return null;
     }
 
@@ -222,9 +250,16 @@ class NavVoiceEngine {
         return 'after_500m_turn_right';
       if (maneuverType == -2 || maneuverType == -3)
         return 'after_500m_turn_left';
-      if (maneuverType == -6 || maneuverType == 6)
+      if (maneuverType == 6)
         return 'after_500m_roundabout';
-      if (maneuverType == 4 || maneuverType == 5) return 'after_500m_exit';
+            return null;
+    }
+
+    if (distanceMeters <= 850.0) {
+      if (maneuverType == 2 || maneuverType == 3)
+        return 'after_750m_turn_right';
+      if (maneuverType == -2 || maneuverType == -3)
+        return 'after_750m_turn_left';
       return null;
     }
 
@@ -232,14 +267,15 @@ class NavVoiceEngine {
       if (maneuverType == 2 || maneuverType == 3) return 'after_1km_turn_right';
       if (maneuverType == -2 || maneuverType == -3)
         return 'after_1km_turn_left';
-      if (maneuverType == 4 || maneuverType == 5) return 'after_1km_exit';
-      return null;
+            return null;
     }
 
     return null;
   }
 
-  String _resolveImmediatePrompt(int maneuverType, int? exitNumber) {
+  /// إشارات GraphHopper: 4 = الوصول و5 = نقطة وسيطة (ليست مخرجاً)، و0 = استمر.
+  /// كانت 4 تُنطق "اسلك المخرج الآن" عند الوجهة، والإشارات غير المعروفة "انعطف يميناً".
+  String? _resolveImmediatePrompt(int maneuverType, int? exitNumber) {
     switch (maneuverType) {
       case 2: // Right
         return 'turn_right_now';
@@ -261,18 +297,115 @@ class NavVoiceEngine {
       case -8:
       case -98: // U-turn
         return 'u_turn_now';
-      case 4:
-      case 5: // Exit
-        return 'take_exit_now';
-      case 6:
-      case -6: // Roundabout
+      case 4: // Finish
+        return 'arrived_successfully';
+      case 6: // Use roundabout
         if (exitNumber != null && exitNumber >= 1 && exitNumber <= 6) {
           return 'roundabout_exit_$exitNumber';
         }
         return 'enter_roundabout_now';
-      default:
-        return 'turn_right_now';
+      case -6: // Leave roundabout
+        return 'leave_roundabout';
+      default: // 0 continue, 5 via point: لا شيء يُنطق
+        return null;
     }
+  }
+
+  /// Clip for a maneuver that leads into a tunnel or bridge, or null when the
+  /// pack has none (the caller then speaks the plain maneuver instead).
+  String? resolveEnvPromptId({
+    required String envNext,
+    String? envVariant,
+    required int maneuverType,
+    required double distanceMeters,
+    required int priority,
+  }) {
+    final tunnel = envNext == 'tunnel';
+    final kobri = !tunnel && envVariant == 'kobri';
+    final noun = tunnel ? 'enter_tunnel' : (kobri ? 'take_kobri' : 'take_bridge');
+    String? id;
+    if (distanceMeters <= 35.0 || priority == 0) {
+      switch (maneuverType) {
+        case -7:
+          id = '${noun}_keep_left';
+          break;
+        case 7:
+          id = '${noun}_keep_right';
+          break;
+        case -1:
+          id = '${noun}_slight_left';
+          break;
+        case 1:
+          id = '${noun}_slight_right';
+          break;
+      }
+      id ??= tunnel ? 'enter_tunnel_now' : (kobri ? 'take_kobri_now' : 'take_bridge_now');
+    } else {
+      final bin = distanceMeters <= 125
+          ? '100m'
+          : distanceMeters <= 250
+              ? '200m'
+              : distanceMeters <= 400
+                  ? '300m'
+                  : distanceMeters <= 700
+                      ? '500m'
+                      : null;
+      if (bin != null) id = 'after_${bin}_$noun';
+    }
+    return id != null && catalog.hasPrompt(id) ? id : null;
+  }
+
+  /// "ثم ..." clip for a maneuver that follows right after another one.
+  /// Falls back to the plain "now" clip when the pack has no `then_` clip yet.
+  String? resolveChainPromptId(int maneuverType, int? exitNumber,
+      {String? envNext, String? envVariant}) {
+    if (envNext != null) {
+      final envThen = envNext == 'tunnel'
+          ? 'then_enter_tunnel'
+          : (envVariant == 'kobri' ? 'then_take_kobri' : 'then_take_bridge');
+      if (catalog.hasPrompt(envThen)) return envThen;
+    }
+    String? thenId;
+    switch (maneuverType) {
+      case 2:
+        thenId = 'then_turn_right';
+        break;
+      case -2:
+        thenId = 'then_turn_left';
+        break;
+      case 1:
+        thenId = 'then_slight_right';
+        break;
+      case -1:
+        thenId = 'then_slight_left';
+        break;
+      case 3:
+        thenId = 'then_sharp_right';
+        break;
+      case -3:
+        thenId = 'then_sharp_left';
+        break;
+      case 7:
+        thenId = 'then_keep_right';
+        break;
+      case -7:
+        thenId = 'then_keep_left';
+        break;
+      case 8:
+      case -8:
+      case -98:
+        thenId = 'then_u_turn';
+        break;
+      case 6:
+        // roundabout_exit_N already reads "ثم اسلك المخرج ..."
+        if (exitNumber != null && exitNumber >= 1 && exitNumber <= 6) {
+          return 'roundabout_exit_$exitNumber';
+        }
+        thenId = 'then_enter_roundabout';
+        break;
+    }
+    if (thenId != null && catalog.hasPrompt(thenId)) return thenId;
+    return _resolveImmediatePrompt(maneuverType, exitNumber);
   }
 
   /// Dispatches an event directly from navigation engine to voice announcement.
@@ -280,16 +413,36 @@ class NavVoiceEngine {
     if (_isMuted) return;
 
     if (event is InstructionEvent) {
-      final promptId = resolvePromptId(
-        maneuverType: event.maneuverType,
-        distanceMeters: event.distanceMeters,
-        priority: event.priority,
-        exitNumber: event.exitNumber,
-      );
+      final envId = event.envNext == null
+          ? null
+          : resolveEnvPromptId(
+              envNext: event.envNext!,
+              envVariant: event.envVariant,
+              maneuverType: event.maneuverType,
+              distanceMeters: event.distanceMeters,
+              priority: event.priority,
+            );
+      final promptId = envId ??
+          resolvePromptId(
+            maneuverType: event.maneuverType,
+            distanceMeters: event.distanceMeters,
+            priority: event.priority,
+            exitNumber: event.exitNumber,
+          );
 
       if (promptId != null) {
-        await queuePrompt(promptId,
-            priority: event.priority, ttlSeconds: event.ttlSeconds);
+        final followType = event.followUpManeuverType;
+        final chainId = followType == null
+            ? null
+            : resolveChainPromptId(followType, event.followUpExitNumber,
+                envNext: event.followUpEnvNext,
+                envVariant: event.followUpEnvVariant);
+        await queuePrompt(
+          promptId,
+          priority: event.priority,
+          ttlSeconds: event.ttlSeconds,
+          followUpPromptIds: chainId == null ? const [] : [chainId],
+        );
       }
     } else if (event is SpeedCameraEvent) {
       // A limit of 0 means unknown: announce the camera without a number.
@@ -316,15 +469,21 @@ class NavVoiceEngine {
     String promptId, {
     int priority = 2,
     int ttlSeconds = 15,
+    List<String> followUpPromptIds = const [],
   }) async {
     final assetPath = catalog.getAudioPath(promptId);
     if (assetPath == null) return;
+    final followUps = <String>[
+      for (final id in followUpPromptIds)
+        if (catalog.getAudioPath(id) != null) catalog.getAudioPath(id)!,
+    ];
 
     final item = VoiceQueueItem(
       promptId: promptId,
       assetPath: assetPath,
       priority: priority,
       ttlSeconds: ttlSeconds,
+      followUpAssets: followUps,
     );
 
     // P0 preempts any lower-priority speaking audio immediately
@@ -351,6 +510,11 @@ class NavVoiceEngine {
 
     try {
       await audioOutput.playAsset(nextItem.assetPath);
+      // Chained clips play back to back; stop()/mute ends the sentence early.
+      for (final extra in nextItem.followUpAssets) {
+        if (_isMuted || _currentItem != nextItem) break;
+        await audioOutput.playAsset(extra);
+      }
     } finally {
       _isPlaying = false;
       _currentItem = null;

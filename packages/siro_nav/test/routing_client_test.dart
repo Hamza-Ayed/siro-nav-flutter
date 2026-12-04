@@ -29,6 +29,14 @@ Map<String, dynamic> _serverBody() => {
           'time': 150000,
           'exit_number': null,
           'interval': [1, 2],
+          // As the live server sends them (2026-12-04, Arar Street left turn)
+          'env_next': 'tunnel',
+          'lanes': [
+            {'indications': ['left'], 'valid': true},
+            {'indications': ['left', 'through'], 'valid': true},
+            {'indications': ['through'], 'valid': false},
+          ],
+          'lane_hint': 'استخدم المسارين الأيسرين',
         },
       ],
       'trafficFactor': 1.3,
@@ -108,6 +116,18 @@ void main() {
       expect(turn.lng, closeTo(-120.95, 1e-5));
     });
 
+    test('keeps lane arrows, lane hint and tunnel/bridge from the server', () {
+      final route = RoutingClient.parseRoute(jsonEncode(_serverBody()));
+      final turn = route.steps[1];
+
+      expect(turn.lanes, hasLength(3));
+      expect(turn.lanes![1].indications, ['left', 'through']);
+      expect(turn.lanes!.map((l) => l.valid), [true, true, false]);
+      expect(turn.laneHint, 'استخدم المسارين الأيسرين');
+      expect(turn.envNext, 'tunnel');
+      expect(route.steps[0].lanes, isNull);
+    });
+
     test('keeps unknown speed limits at 0 so they are never flagged', () {
       final route = RoutingClient.parseRoute(jsonEncode(_serverBody()));
 
@@ -169,6 +189,33 @@ void main() {
       expect(requested.queryParameters['stop1Lat'], '31.96');
       expect(requested.queryParameters['steps'], 'true');
       expect(headers['x-api-key'], 'siro_live_test');
+      expect(requested.queryParameters['profile'], 'car');
+      expect(requested.queryParameters.containsKey('heading'), isFalse);
+    });
+
+    test('a bicycle asks for a bike route, a reroute sends heading and speed',
+        () async {
+      late Uri requested;
+      final mock = MockClient((request) async {
+        requested = request.url;
+        return http.Response.bytes(utf8.encode(jsonEncode(_serverBody())), 200,
+            headers: {'content-type': 'application/json'});
+      });
+      final client = RoutingClient(
+        config: NavConfig(
+            apiKey: 'siro_live_test', vehicleType: NavVehicleType.bicycle),
+        httpClient: mock,
+      );
+
+      await client.getRoute(
+          origin: origin,
+          destination: destination,
+          headingDegrees: 372.4,
+          speedKmh: 18.6);
+
+      expect(requested.queryParameters['profile'], 'bike');
+      expect(requested.queryParameters['heading'], '12');
+      expect(requested.queryParameters['speed'], '19');
     });
 
     test('maps HTTP 401 to an unauthorized-key error', () async {

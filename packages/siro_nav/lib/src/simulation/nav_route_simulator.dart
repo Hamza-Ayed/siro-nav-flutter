@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:siro_nav_core/siro_nav_core.dart';
+import 'package:siro_nav/src/core/siro_nav_core.dart';
 
 /// Emits [NavPoint]s that drive along a route at a fixed speed.
 ///

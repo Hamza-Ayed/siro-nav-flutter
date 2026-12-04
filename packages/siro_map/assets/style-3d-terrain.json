@@ -18,12 +18,12 @@
     "terrain-dem": {
       "type": "raster-dem",
       "tiles": [
-        "https://api.intaleqapp.com/api/tactical/dem/{z}/{x}/{y}.png",
+        "https://map-saas.intaleqapp.com/api/tactical/dem/{z}/{x}/{y}.png",
         "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
       ],
       "encoding": "terrarium",
       "tileSize": 256,
-      "maxzoom": 15
+      "maxzoom": 11
     },
     "satellite-base-imagery": {
       "type": "raster",
@@ -126,7 +126,7 @@
         "hillshade-shadow-color": "#000000",
         "hillshade-highlight-color": "#ffffff",
         "hillshade-accent-color": "#1e293b",
-        "hillshade-exaggeration": 0.45
+        "hillshade-exaggeration": 0.35
       }
     },
     {

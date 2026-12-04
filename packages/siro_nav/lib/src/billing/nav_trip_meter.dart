@@ -1,4 +1,4 @@
-import 'package:siro_nav_core/siro_nav_core.dart';
+import 'package:siro_nav/src/core/siro_nav_core.dart';
 
 /// Fare rules for the trip meter. Set them per trip, to match the app's own tariff.
 class NavFareConfig {

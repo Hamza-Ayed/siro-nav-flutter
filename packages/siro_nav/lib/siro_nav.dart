@@ -3,7 +3,7 @@
 library siro_nav;
 
 // Export all core types, events, and models
-export 'package:siro_nav_core/siro_nav_core.dart';
+export 'package:siro_nav/src/core/siro_nav_core.dart';
 
 // Controller & Services
 export 'src/controller/siro_nav_controller.dart';

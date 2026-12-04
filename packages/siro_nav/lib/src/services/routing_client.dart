@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:siro_nav_core/siro_nav_core.dart';
+import 'package:siro_nav/src/core/siro_nav_core.dart';
 
 /// Error raised when a route cannot be fetched. [code] is stable for developers
 /// to branch on, [message] is safe to show to the driver.
@@ -41,6 +41,8 @@ class RoutingClient {
     required NavPoint destination,
     List<NavPoint> waypoints = const [],
     String lang = 'ar',
+    double? headingDegrees,
+    double? speedKmh,
   }) async {
     final query = <String, String>{
       'fromLat': '${origin.latitude}',
@@ -50,6 +52,13 @@ class RoutingClient {
       'steps': 'true',
       'alternatives': 'false',
       'lang': lang,
+      // الدراجة تحتاج مسار دراجات (قبل 2026-12-04 كان كل طلب يُحسب سيارة)
+      'profile': config.vehicleType == NavVehicleType.bicycle ? 'bike' : 'car',
+      // اتجاه السائق وسرعته: الخادم يتجنب مساراً يبدأ خلفه أو بالتفاف (مفيد عند إعادة الحساب)
+      if (headingDegrees != null && headingDegrees >= 0)
+        'heading': (headingDegrees % 360).toStringAsFixed(0),
+      if (headingDegrees != null && speedKmh != null && speedKmh >= 0)
+        'speed': speedKmh.toStringAsFixed(0),
     };
     for (var i = 0; i < waypoints.length; i++) {
       query['stop${i + 1}Lat'] = '${waypoints[i].latitude}';
@@ -159,6 +168,12 @@ class RoutingClient {
         coordinateInterval: [startIdx, endIdx],
         slopePercent: (inst['slopePercent'] as num?)?.toDouble(),
         slopeWarning: inst['slopeWarning']?.toString(),
+        // كانت هذه الأربعة تُقرأ في NavStep.fromJson فقط، وهذا المحلل يبني الخطوة يدوياً فأسقطها:
+        // أسهم المسارات وصوت «ادخل النفق/اصعد الجسر» لم تصل أبداً من الخادم الحي (أُصلح 2026-12-04)
+        envNext: inst['env_next']?.toString(),
+        envVariant: inst['env_variant']?.toString(),
+        lanes: NavLane.listFromJson(inst['lanes']),
+        laneHint: inst['lane_hint']?.toString(),
       ));
     }
 
