@@ -1,3 +1,24 @@
+## 1.3.0 (2026-12-14)
+
+- **The map design now comes from the Siro server.** The package no longer carries the full styles; the default for every `mapType` is the published style, fetched with your API key.
+- The bundled `assets/style*.json` and `tactical-style.json` are now a basic map (water, roads, names), used only until the server style has been downloaded once. If you load one of them yourself (for example `SiroStyles.localLight`), you get the basic map.
+- Removed the unused assets `style-dark.json`, `style-mobile.json` and `style-tourism.json`.
+- Remote styles: the last good copy is kept on the device and shown at once; a slow network no longer replaces a dark or 3D style with the bundled light one, and an older request can no longer overwrite a newer theme.
+- An explicit remote terrain `styleUrl` is now used instead of the bundled terrain style.
+
+## 1.2.1 (2026-12-13)
+
+* **Real trees:** the bundled light, dark, 3D terrain and tourism styles now draw real trees across 13 countries,
+  from street-level zoom.
+* **Credit:** the map's attribution button shows "© Siro | © OpenStreetMap". Keep that button visible.
+
+## 1.2.0 (2026-12-12)
+
+* **New map style:** every style (light, dark, satellite, terrain, tourism) is the current Siro Limestone design:
+  3D building parts, landmarks, street furniture, elevated rail, standing traffic signals, night windows, and icons
+  from a sprite sheet so badges and road signs show in the native map. The bundled asset styles are updated too.
+* **New:** `SiroStyles.dawn` and `SiroStyles.dusk`.
+
 ## 1.1.0 (2026-12-04)
 
 * **Engine:** the map now renders with the Siro native engine (`siro_gl` 1.0.0-beta.2, 3D terrain) instead of `maplibre_gl`.

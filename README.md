@@ -36,7 +36,7 @@ dependencies:
     git:
       url: https://github.com/Hamza-Ayed/siro-nav-flutter.git
       path: packages/siro_nav
-      ref: 0.2.1
+      ref: 0.2.2
 ```
 
 Then execute:

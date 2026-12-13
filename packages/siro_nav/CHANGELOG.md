@@ -1,3 +1,8 @@
+# 0.2.2 (2026-12-14)
+
+* Ships `siro_map` 1.3.0: the map design now comes from the Siro server, and the package carries only a basic map
+  for a first start without a connection.
+
 # 0.2.1 (2026-12-04)
 
 * **Fix:** lane arrows (`lanes`, `lane_hint`) and tunnel/bridge prompts (`env_next`, `env_variant`) never reached
